@@ -1,44 +1,64 @@
-This is a [Next.js](https://nextjs.org/) template to use when reporting a [bug in the Next.js repository](https://github.com/vercel/next.js/issues).
+## About
+
+This is a minimal Next.js App Router reproduction for a crash in the patched global `fetch` when a `Request` object with a JSON body is passed and the server responds with an error status.
+It is intended for filing an issue with Next.js and includes a small mock server to trigger 4xx/5xx responses.
 
 ## Getting Started
 
-These are the steps you should follow when creating a bug report:
-
-- Bug reports must be verified against the `next@canary` release. The canary version of Next.js ships daily and includes all features and fixes that have not been released to the stable version yet. Think of canary as a public beta. Some issues may already be fixed in the canary version, so please verify that your issue reproduces before opening a new issue. Issues not verified against `next@canary` will be closed after 30 days.
-- Make sure your issue is not a duplicate. Use the [GitHub issue search](https://github.com/vercel/next.js/issues) to see if there is already an open issue that matches yours. If that is the case, upvoting the other issue's first comment is desirable as we often prioritize issues based on the number of votes they receive. Note: Adding a "+1" or "same issue" comment without adding more context about the issue should be avoided. If you only find closed related issues, you can link to them using the issue number and `#`, eg.: `I found this related issue: #3000`.
-- If you think the issue is not in Next.js, the best place to ask for help is our [Discord community](https://nextjs.org/discord) or [GitHub discussions](https://github.com/vercel/next.js/discussions). Our community is welcoming and can often answer a project-related question faster than the Next.js core team.
-- Make the reproduction as minimal as possible. Try to exclude any code that does not help reproducing the issue. E.g. if you experience problems with Routing, including ESLint configurations or API routes aren't necessary. The less lines of code is to read through, the easier it is for the Next.js team to investigate. It may also help catching bugs in your codebase before publishing an issue.
-
-## How to use this template
-
-Execute [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app) with [npm](https://docs.npmjs.com/cli/init), [Yarn](https://yarnpkg.com/lang/en/docs/cli/create/), or [pnpm](https://pnpm.io) to bootstrap the example:
+1. Install dependencies:
 
 ```bash
-npx create-next-app --example reproduction-template-pages reproduction-app
+pnpm install --frozen-lockfile
 ```
+
+2. Start the mock server:
 
 ```bash
-yarn create next-app --example reproduction-template-pages reproduction-app
+pnpm mock-server
 ```
+
+3. In another terminal, start the Next.js application:
 
 ```bash
-pnpm create next-app --example reproduction-template-pages reproduction-app
+pnpm dev
 ```
 
-## Learn More
+4. Open [http://localhost:3000](http://localhost:3000) in your browser and click the "Error!!" button to see the fetch error in action.
 
-To learn more about Next.js, take a look at the following resources:
+## Reproduction (API-side)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-- [How to Contribute to Open Source (Next.js)](https://www.youtube.com/watch?v=cuoNzXFLitc) - a video tutorial by Lee Robinson
-- [Triaging in the Next.js repository](https://github.com/vercel/next.js/blob/canary/contributing.md#triaging) - how we work on issues
-- [CodeSandbox](https://codesandbox.io/s/github/vercel/next.js/tree/canary/examples/reproduction-template-pages) - Edit this repository on CodeSandbox
+The core repro is a `Request` object passed directly to `fetch` in an App Router context, targeting an endpoint that returns 4xx/5xx.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+```ts
+const req = new Request('https://httpstat.us/401', {
+    method: 'POST',
+    body: JSON.stringify({ test: true }),
+    headers: { 'Content-Type': 'application/json' }
+});
 
-## Deployment
+// Crashes on Node >= 24.14.0 when the response is an error
+const res = await fetch(req);
+```
 
-If your reproduction needs to be deployed, the easiest way is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Expected: `res.ok === false` and no crash.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+Actual: `TypeError: expected non-null body source`.
+
+## Notes / Workarounds
+
+If you need to continue development until the framework is fixed:
+
+```ts
+// Fails on error response
+fetch(new Request(url, init));
+
+// Works
+fetch(url, init);
+```
+
+Other options: use native undici fetch, downgrade Node.js to <= 24.13.1, or change `Content-Type` if possible.
+
+## Environment
+
+- Node.js: v24.14.0
+- Next.js: v16.1.6
